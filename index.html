@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Glow Moth</title>
+<meta name="claude:search" content="Glow Moth is a one-tap arcade game. You tap to flutter a small glowing moth upward and slip through gaps between stone pillars at night. It has a dark teal night sky, a score counter and a saved best score. Similar in spirit to tap-to-flap endless games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b2a33">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:#0b2a33;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none;font-family:"Trebuchet MS",system-ui,sans-serif}
+#wrap{position:relative;height:100%;display:flex;align-items:center;justify-content:center}
+canvas{height:100%;max-width:100%;aspect-ratio:9/16;background:#0b2a33;display:block}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="360" height="640"></canvas></div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const W=360,H=640,GAP=165,PW=62,SPEED=2.2,GRAV=0.42,FLAP=-6.6;
+let best=0;try{best=+localStorage.getItem('glowmoth-best')||0}catch(e){}
+let state='ready',moth,pillars,score,frame,stars=[];
+for(let i=0;i<50;i++)stars.push({x:Math.random()*W,y:Math.random()*H*0.8,r:Math.random()*1.4+.3,s:Math.random()*.3+.1});
+function reset(){moth={x:100,y:H/2,v:0,a:0};pillars=[];score=0;frame=0;spawn(W+60)}
+function spawn(x){pillars.push({x,top:90+Math.random()*(H-GAP-260),done:false})}
+function flap(){
+  if(state==='ready'){state='play'}
+  if(state==='play'){moth.v=FLAP}
+  else if(state==='over'&&frame>30){reset();state='ready'}
+}
+addEventListener('pointerdown',e=>{e.preventDefault();flap()});
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();flap()}});
+function die(){
+  state='over';frame=0;
+  if(score>best){best=score;try{localStorage.setItem('glowmoth-best',best)}catch(e){}}
+}
+function update(){
+  frame++;
+  stars.forEach(s=>{s.x-=s.s;if(s.x<0)s.x=W});
+  if(state==='ready'){moth.y=H/2+Math.sin(frame/12)*10;moth.a=0;return}
+  if(state==='over'){moth.v+=GRAV;moth.y=Math.min(moth.y+moth.v,H-30);return}
+  moth.v+=GRAV;moth.y+=moth.v;
+  moth.a=Math.max(-.5,Math.min(1.1,moth.v/10));
+  pillars.forEach(p=>p.x-=SPEED);
+  if(pillars[pillars.length-1].x<W-210)spawn(W+PW);
+  if(pillars[0].x<-PW)pillars.shift();
+  pillars.forEach(p=>{
+    if(!p.done&&p.x+PW<moth.x){p.done=true;score++}
+    const r=11;
+    if(moth.x+r>p.x&&moth.x-r<p.x+PW&&(moth.y-r<p.top||moth.y+r>p.top+GAP))die();
+  });
+  if(moth.y>H-24||moth.y<-20)die();
+}
+function pillar(x,y,h,flip){
+  const grd=g.createLinearGradient(x,0,x+PW,0);
+  grd.addColorStop(0,'#35505a');grd.addColorStop(.5,'#4a6b76');grd.addColorStop(1,'#2a414a');
+  g.fillStyle=grd;g.fillRect(x,y,PW,h);
+  g.fillStyle='#5e8794';
+  const capY=flip?y+h-14:y;g.fillRect(x-5,capY,PW+10,14);
+  g.fillStyle='rgba(0,0,0,.18)';
+  for(let i=0;i<h;i+=28)g.fillRect(x,y+i,PW,2);
+}
+function draw(){
+  const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#08202a');sky.addColorStop(1,'#14424a');
+  g.fillStyle=sky;g.fillRect(0,0,W,H);
+  g.fillStyle='#d9efe6';
+  stars.forEach(s=>{g.globalAlpha=.4+.4*Math.sin(frame/30+s.x);g.beginPath();g.arc(s.x,s.y,s.r,0,7);g.fill()});
+  g.globalAlpha=1;
+  if(state!=='ready'||true)pillars.forEach(p=>{pillar(p.x,0,p.top,true);pillar(p.x,p.top+GAP,H-p.top-GAP,false)});
+  g.fillStyle='#1c3a31';g.fillRect(0,H-14,W,14);
+  // moth glow
+  const gl=g.createRadialGradient(moth.x,moth.y,2,moth.x,moth.y,38);
+  gl.addColorStop(0,'rgba(255,236,150,.55)');gl.addColorStop(1,'rgba(255,236,150,0)');
+  g.fillStyle=gl;g.fillRect(moth.x-40,moth.y-40,80,80);
+  g.save();g.translate(moth.x,moth.y);g.rotate(moth.a);
+  const flapA=state==='over'?0:Math.sin(frame/(state==='play'?2.2:5))*9;
+  g.fillStyle='#ffe28a';
+  g.beginPath();g.ellipse(-3,-4,13,6+flapA*.5,-.5,0,7);g.fill();
+  g.beginPath();g.ellipse(-3,4,12,5-flapA*.4,.5,0,7);g.fill();
+  g.fillStyle='#f2a65a';g.beginPath();g.ellipse(2,0,8,4.5,0,0,7);g.fill();
+  g.fillStyle='#2b1d12';g.beginPath();g.arc(8,-1,1.7,0,7);g.fill();
+  g.strokeStyle='#2b1d12';g.lineWidth=1.2;g.beginPath();g.moveTo(9,-3);g.lineTo(14,-9);g.stroke();
+  g.restore();
+  g.textAlign='center';g.fillStyle='#fff6d6';
+  if(state==='play'){g.font='bold 54px "Trebuchet MS",sans-serif';g.fillText(score,W/2,90)}
+  if(state==='ready'){
+    g.font='bold 44px "Trebuchet MS",sans-serif';g.fillText('Glow Moth',W/2,170);
+    g.font='20px "Trebuchet MS",sans-serif';g.fillText('Tap to flutter up',W/2,430);
+    g.fillText('Slip through the gaps',W/2,460);
+    if(best){g.fillText('Best: '+best,W/2,500)}
+  }
+  if(state==='over'){
+    g.fillStyle='rgba(5,20,25,.6)';g.fillRect(40,200,W-80,220);
+    g.fillStyle='#fff6d6';g.font='bold 36px "Trebuchet MS",sans-serif';g.fillText('Lights out',W/2,255);
+    g.font='24px "Trebuchet MS",sans-serif';
+    g.fillText('Score '+score,W/2,305);g.fillText('Best '+best,W/2,340);
+    g.font='18px "Trebuchet MS",sans-serif';g.fillText('Tap to try again',W/2,390);
+  }
+}
+function loop(){update();draw();requestAnimationFrame(loop)}
+reset();loop();
+</script>
+</body>
+</html>
